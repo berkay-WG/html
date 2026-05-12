@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web 3.0 Veri Deposu</title>
+    
+    <!-- Favicon Hatasını Gidermek İçin (Boş bir icon tanımlıyoruz) -->
+    <link rel="icon" href="data:,">
+
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Ethers.js v6 - En Güvenilir CDN Bağlantısı (UMD Sürümü) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/index.umd.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h1>Storage dApp</h1>
+        <p class="network-info">Ağ: <strong>Sepolia Testnet</strong></p>
+
+        <div class="card">
+            <button id="connectButton" class="btn-primary">Cüzdanı Bağla</button>
+            <p id="walletAddress" class="status-text">Cüzdan bağlı değil.</p>
+        </div>
+
+        <div class="card section">
+            <h3>Veri Ekle</h3>
+            <p class="info-note">(Sadece Kontrat Sahibi)</p>
+            <div class="input-group">
+                <input type="number" id="numberInput" placeholder="Bir sayı girin...">
+                <button id="storeButton" class="btn-secondary">Kaydet</button>
+            </div>
+        </div>
+
+        <div class="card section">
+            <h3>Kayıtlı Veriler</h3>
+            <button id="retrieveButton" class="btn-outline">Listeyi Yenile</button>
+            <ul id="numberList"></ul>
+            <p id="totalCount">Toplam: 0</p>
+        </div>
+    </div>
+
+    <script>
+        // Bilgiler
+        const contractAddress = "0xfeE34FF7fF233f9Ae211F54aeEC754457F779745";
+        const abi = [
+            {"inputs": [{"internalType": "uint256", "name": "num", "type": "uint256"}], "name": "store", "outputs": [], "stateMutability": "nonpayable", "type": "function"},
+            {"inputs": [], "name": "getCount", "outputs": [{"internalType": "uint256", "name": "", "type": "uint256"}], "stateMutability": "view", "type": "function"},
+            {"inputs": [], "name": "retrieveAll", "outputs": [{"internalType": "uint256[]", "name": "", "type": "uint256[]"}], "stateMutability": "view", "type": "function"}
+        ];
+
+        let provider;
+        let signer;
+        let contract;
+
+        // Kütüphanenin yüklenip yüklenmediğini kontrol eden ana fonksiyon
+        async function startApp() {
+            // Ethers kütüphanesi yüklenmiş mi kontrol et
+            if (typeof ethers === "undefined") {
+                console.error("Ethers.js kütüphanesi yüklenemedi! Bağlantınızı kontrol edin.");
+                return;
+            }
+
+            console.log("Ethers yüklendi, sürüm:", ethers.version);
+
+            if (window.ethereum) {
+                provider = new ethers.BrowserProvider(window.ethereum);
+
+                document.getElementById('connectButton').onclick = connectWallet;
+                document.getElementById('storeButton').onclick = storeData;
+                document.getElementById('retrieveButton').onclick = refreshList;
+            } else {
+                alert("MetaMask bulunamadı. Lütfen yükleyin!");
+            }
+        }
+
+        async function connectWallet() {
+            try {
+                // Cüzdan bağlama talebi
+                const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+                signer = await provider.getSigner();
+                contract = new ethers.Contract(contractAddress, abi, signer);
+
+                const address = accounts[0];
+                document.getElementById('walletAddress').innerText = `Bağlı: ${address.substring(0, 6)}...${address.substring(38)}`;
+                document.getElementById('connectButton').innerText = "Bağlandı";
+                
+                refreshList();
+            } catch (error) {
+                console.error("Bağlantı hatası:", error);
+                alert("Bağlantı reddedildi.");
+            }
+        }
+
+        async function storeData() {
+            if (!contract) return alert("Lütfen önce cüzdanı bağlayın!");
+            const num = document.getElementById('numberInput').value;
+            if (!num) return alert("Sayı girin.");
+
+            try {
+                const tx = await contract.store(num);
+                alert("İşlem gönderildi...");
+                await tx.wait();
+                alert("Başarıyla kaydedildi!");
+                refreshList();
+            } catch (error) {
+                console.error(error);
+                alert("İşlem başarısız (Yetki hatası veya iptal).");
+            }
+        }
+
+        async function refreshList() {
+            if (!contract) return;
+            try {
+                const numbers = await contract.retrieveAll();
+                const listElement = document.getElementById('numberList');
+                listElement.innerHTML = "";
+                numbers.forEach(num => {
+                    const li = document.createElement('li');
+                    li.innerText = num.toString();
+                    listElement.appendChild(li);
+                });
+                document.getElementById('totalCount').innerText = `Toplam: ${numbers.length}`;
+            } catch (error) {
+                console.error("Veri çekilemedi:", error);
+            }
+        }
+
+        // Sayfa tamamen yüklendiğinde başlat
+        window.onload = startApp;
+    </script>
+</body>
+</html>
